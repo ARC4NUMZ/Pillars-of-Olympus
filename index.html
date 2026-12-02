@@ -42,7 +42,7 @@ canvas{display:block;width:100%;aspect-ratio:2/3;border-radius:6px;border:2px so
   </div>
 </div>
 <script>
-const W=400,H=600,GY=540,BX=110,PW=64,BASEGAP=170;
+const W=400,H=600,GY=540,BX=110,PW=64,BASEGAP=140;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');cv.width=W;cv.height=H;
 const ov=document.getElementById('ov');
 const P={
@@ -54,7 +54,8 @@ let S={coins:0,best:0,inv:{o:0,l:0,r:0},spd:{o:0,l:0,r:0},des:{o:0,l:0,r:0}};
 try{const j=JSON.parse(localStorage.getItem('pillars-olympus')||'null');if(j)S=Object.assign(S,j)}catch(e){}
 function save(){try{localStorage.setItem('pillars-olympus',JSON.stringify(S))}catch(e){}if(sess){clearTimeout(qt);qt=setTimeout(cloudSave,1500)}}
 // ---- Accounts (Supabase). Fill these two in; leave empty to play without accounts. ----
-const SB_URL='https://oakvofiqfupyiadpianv.supabase.co',SB_KEY='sb_publishable_0vof_tc3PBjAJ9H5Eqt7CA_llWpTQq0';
+let SB_URL='',SB_KEY='';
+SB_URL=SB_URL.trim().replace(/\/+$/,'').replace(/\/(rest|auth)\/v1$/,'');if(SB_URL&&!/^https?:\/\//.test(SB_URL))SB_URL='https://'+SB_URL;SB_KEY=SB_KEY.trim();
 const DEF=()=>({coins:0,best:0,inv:{o:0,l:0,r:0},spd:{o:0,l:0,r:0},des:{o:0,l:0,r:0}});
 const mail=n=>n+'@pillars-olympus.app';
 let sess=null,qt=0;
@@ -62,7 +63,7 @@ try{sess=JSON.parse(localStorage.getItem('pillars-session')||'null')}catch(e){}
 function putSess(){try{if(sess)localStorage.setItem('pillars-session',JSON.stringify(sess));else localStorage.removeItem('pillars-session')}catch(e){}}
 function setSess(j,name){sess={access:j.access_token,refresh:j.refresh_token,exp:Date.now()+(j.expires_in-60)*1000,uid:j.user.id,name:name||(sess&&sess.name)};putSess()}
 async function auth(path,body){
- const r=await fetch(SB_URL+'/auth/v1/'+path,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ let r;try{r=await fetch(SB_URL+'/auth/v1/'+path,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)})}catch(x){const n=new Error('network');n.net=1;throw n}
  const j=await r.json().catch(()=>({}));
  if(!r.ok){const e=new Error(j.msg||j.error_description||j.message||'Something went wrong');e.status=r.status;throw e}
  return j;
@@ -85,6 +86,7 @@ async function cloudSave(keep){
  const t=(sess&&Date.now()<sess.exp)?sess.access:await token();
  if(!t)return;
  fetch(SB_URL+'/rest/v1/saves?on_conflict=user_id',{method:'POST',keepalive:!!keep,headers:{apikey:SB_KEY,Authorization:'Bearer '+t,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates'},body:JSON.stringify({user_id:sess.uid,username:sess.name,data:S,updated_at:new Date().toISOString()})}).catch(()=>{});
+ if(S.best>0)fetch(SB_URL+'/rest/v1/scores?on_conflict=user_id',{method:'POST',keepalive:!!keep,headers:{apikey:SB_KEY,Authorization:'Bearer '+t,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates'},body:JSON.stringify({user_id:sess.uid,username:sess.name,best:S.best,updated_at:new Date().toISOString()})}).catch(()=>{});
 }
 function adopt(c){S=Object.assign(DEF(),c);try{localStorage.setItem('pillars-olympus',JSON.stringify(S))}catch(e){}}
 async function doAuth(mode){
@@ -100,9 +102,20 @@ async function doAuth(mode){
   if(c)adopt(c);else cloudSave();
   screen('menu');
  }catch(e){
-  const t=e.message||'';
+  const t=e.message||'';if(e.net){const h=SB_URL.replace(/^https?:\/\//,'');m.textContent=/^db\./.test(h)?'That is the database address. Use the Project URL instead (it looks like https://xxxx.supabase.co).':'Can’t reach '+h+'. Check the Project URL and key in index.html.';return}
   m.textContent=/already|registered/i.test(t)?'That name is taken. Pick another.':/invalid login/i.test(t)?'Wrong name or password.':t;
  }
+}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function loadBoard(){
+ const el=document.getElementById('lb');
+ try{
+  const r=await fetch(SB_URL+'/rest/v1/scores?select=username,best&best=gt.0&order=best.desc,updated_at.asc&limit=10',{headers:{apikey:SB_KEY}});
+  if(!r.ok)throw new Error('x');
+  const a=await r.json();
+  if(!document.getElementById('lb'))return;
+  el.innerHTML=a.length?a.map((x,i)=>`<div class="row"><span class="ic" style="font-size:18px;width:26px">${i+1}</span><span class="tx"><b>${esc(x.username)}${sess&&sess.name===x.username?' (you)':''}</b></span><b>${Number(x.best)||0}</b></div>`).join(''):'<p>No scores yet. Be the first!</p>';
+ }catch(e){const l=document.getElementById('lb');if(l)l.innerHTML='<p>Couldn’t load the leaderboard.</p>'}
 }
 function logout(){sess=null;putSess();adopt({});screen('menu')}
 
@@ -120,9 +133,10 @@ reset();
 function screen(n){
  if(!n){ov.style.display='none';return}
  ov.style.display='flex';
- if(n==='menu')ov.innerHTML=`<div class="panel"><h1>Pillars of Olympus</h1><p>Tap or press Space to flap through the marble columns. Best: ${S.best}</p><button class="btn" data-a="play">Play</button><button class="btn alt" data-a="shop">Power shop</button>${sess?`<p style="margin:12px 0 0">Signed in as <b>${sess.name}</b></p><button class="btn alt" data-a="out">Sign out</button>`:(SB_URL?`<p style="margin:12px 0 0">Save your progress with an account.</p><button class="btn alt" data-a="auth">Sign in or create account</button>`:'')}</div>`;
+ if(n==='menu')ov.innerHTML=`<div class="panel"><h1>Pillars of Olympus</h1><p>Tap or press Space to flap through the marble columns. Best: ${S.best}</p><button class="btn" data-a="play">Play</button><button class="btn alt" data-a="shop">Power shop</button>${SB_URL?'<button class="btn alt" data-a="board">Leaderboard</button>':''}${sess?`<p style="margin:12px 0 0">Signed in as <b>${sess.name}</b></p><button class="btn alt" data-a="out">Sign out</button>`:(SB_URL?`<p style="margin:12px 0 0">Save your progress with an account.</p><button class="btn alt" data-a="auth">Sign in or create account</button>`:'')}</div>`;
  if(n==='auth')ov.innerHTML=`<div class="panel"><h2>Your account</h2><p>Pick a name and a password. No email needed.</p><input id="u" placeholder="Name (3 to 16 letters or numbers)" maxlength="16" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"><input id="p" type="password" placeholder="Password (6 or more characters)" autocomplete="current-password"><div id="m"></div><button class="btn" data-a="in">Sign in</button><button class="btn" data-a="up">Create account</button><button class="btn alt" data-a="menu">Back</button></div>`;
- if(n==='over')ov.innerHTML=`<div class="panel"><h1>Fallen</h1><p>Score ${score} · Best ${S.best}<br>You earned ${earned} 🪙 (total ${S.coins})</p><button class="btn" data-a="play">Play again</button><button class="btn alt" data-a="shop">Power shop</button></div>`;
+ if(n==='over')ov.innerHTML=`<div class="panel"><h1>Fallen</h1><p>Score ${score} · Best ${S.best}<br>You earned ${earned} 🪙 (total ${S.coins})</p><button class="btn" data-a="play">Play again</button><button class="btn alt" data-a="shop">Power shop</button>${SB_URL?'<button class="btn alt" data-a="board">Leaderboard</button>':''}</div>`;
+ if(n==='board'){ov.innerHTML=`<div class="panel"><h2>Top players</h2><div id="lb"><p>Loading…</p></div><button class="btn" data-a="menu">Back</button></div>`;loadBoard()}
  if(n==='shop'){
   let h=`<div class="panel"><h2>Power shop · ${S.coins} 🪙</h2>`;
   for(const k of ['spd','des','inv']){
@@ -142,6 +156,7 @@ ov.addEventListener('click',e=>{
  if(a==='play'){reset();state='play';screen(null);bird.v=-420}
  if(a==='shop')screen('shop');
  if(a==='auth')screen('auth');
+ if(a==='board')screen('board');
  if(a==='menu')screen('menu');
  if(a==='out')logout();
  if(a==='in'||a==='up')doAuth(a);
