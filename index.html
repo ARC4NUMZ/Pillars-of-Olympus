@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pillars of Olympus</title>
+<style>
+:root{--bg:#efe7d6;--fg:#2a2733;--card:#fbf6ea;--line:#cdbf9f;--gold:#9a6d14;--mut:#6d6757;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#16151c;--fg:#f0e9d8;--card:#24212c;--line:#3e3a4b;--gold:#e3b24f;--mut:#a39d8e}}
+:root[data-theme="dark"]{--bg:#16151c;--fg:#f0e9d8;--card:#24212c;--line:#3e3a4b;--gold:#e3b24f;--mut:#a39d8e}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:Palatino,"Palatino Linotype","Book Antiqua",Georgia,serif;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:none;user-select:none}
+#app{position:relative;width:min(100vw,calc((100dvh - 96px) * 2 / 3));}
+canvas{display:block;width:100%;aspect-ratio:2/3;border-radius:6px;border:2px solid var(--line)}
+#bar{display:flex;gap:10px;margin-top:10px;width:100%}
+.pw{flex:1;height:76px;border-radius:12px;border:2px solid var(--gold);background:var(--card);color:var(--fg);font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;position:relative;overflow:hidden}
+.pw .ic{font-size:26px;line-height:1}.pw .lb{font-size:13px}
+.pw.cool{opacity:.55;border-color:var(--line)}.pw.lock{opacity:.4;border-style:dashed;border-color:var(--line);cursor:default}
+.pw.on{background:var(--gold);color:#fff}
+#ov{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:14px;background:rgba(20,18,30,.55);border-radius:6px;overflow:auto}
+.panel{width:100%;background:var(--card);border:2px solid var(--gold);border-radius:14px;padding:18px;text-align:center}
+.panel h1{margin:0 0 4px;font-size:26px;letter-spacing:.02em}.panel h2{margin:0 0 10px;font-size:20px}
+.panel p{margin:4px 0 12px;color:var(--mut);font-size:14px}
+.btn{font:inherit;font-size:16px;padding:10px 18px;border-radius:10px;border:2px solid var(--gold);background:var(--gold);color:#fff;cursor:pointer;margin:4px}
+.btn.alt{background:transparent;color:var(--fg)}.btn:disabled{opacity:.4;cursor:default}
+.row{display:flex;align-items:center;gap:10px;text-align:left;padding:10px 0;border-top:1px solid var(--line)}
+.row .ic{font-size:28px}.row .tx{flex:1;font-size:13px;color:var(--mut)}.row .tx b{display:block;font-size:15px;color:var(--fg)}
+.row .btn{font-size:13px;padding:8px 10px;margin:0;white-space:nowrap}
+.panel input{width:100%;font:inherit;font-size:16px;padding:10px;margin:4px 0;border-radius:8px;border:2px solid var(--line);background:var(--bg);color:var(--fg);-webkit-user-select:text;user-select:text}
+.panel #m{min-height:20px;color:#c0392b;font-size:14px;margin:6px 0}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="c"></canvas>
+  <div id="ov"></div>
+  <div id="bar">
+    <button class="pw" id="b-inv"><span class="ic">🛡️</span><span class="lb"></span></button>
+    <button class="pw" id="b-spd"><span class="ic">⚡</span><span class="lb"></span></button>
+    <button class="pw" id="b-des"><span class="ic">💥</span><span class="lb"></span></button>
+  </div>
+</div>
+<script>
+const W=400,H=600,GY=540,BX=110,PW=64,BASEGAP=170;
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');cv.width=W;cv.height=H;
+const ov=document.getElementById('ov');
+const P={
+ inv:{name:'Invincibility',icon:'🛡️',cost:10000,up:25,d0:1.5,cd:600},
+ spd:{name:'Light Speed',icon:'⚡',cost:250,up:25,d0:2,cd:300},
+ des:{name:'Destruction',icon:'💥',cost:1000,up:25,cd:600}
+};
+let S={coins:0,best:0,inv:{o:0,l:0,r:0},spd:{o:0,l:0,r:0},des:{o:0,l:0,r:0}};
+try{const j=JSON.parse(localStorage.getItem('pillars-olympus')||'null');if(j)S=Object.assign(S,j)}catch(e){}
+function save(){try{localStorage.setItem('pillars-olympus',JSON.stringify(S))}catch(e){}if(sess){clearTimeout(qt);qt=setTimeout(cloudSave,1500)}}
+// ---- Accounts (Supabase). Fill these two in; leave empty to play without accounts. ----
+const SB_URL='',SB_KEY='';
+const DEF=()=>({coins:0,best:0,inv:{o:0,l:0,r:0},spd:{o:0,l:0,r:0},des:{o:0,l:0,r:0}});
+const mail=n=>n+'@pillars-olympus.app';
+let sess=null,qt=0;
+try{sess=JSON.parse(localStorage.getItem('pillars-session')||'null')}catch(e){}
+function putSess(){try{if(sess)localStorage.setItem('pillars-session',JSON.stringify(sess));else localStorage.removeItem('pillars-session')}catch(e){}}
+function setSess(j,name){sess={access:j.access_token,refresh:j.refresh_token,exp:Date.now()+(j.expires_in-60)*1000,uid:j.user.id,name:name||(sess&&sess.name)};putSess()}
+async function auth(path,body){
+ const r=await fetch(SB_URL+'/auth/v1/'+path,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const j=await r.json().catch(()=>({}));
+ if(!r.ok){const e=new Error(j.msg||j.error_description||j.message||'Something went wrong');e.status=r.status;throw e}
+ return j;
+}
+async function token(){
+ if(!sess)return null;
+ if(Date.now()>sess.exp){
+  try{setSess(await auth('token?grant_type=refresh_token',{refresh_token:sess.refresh}))}
+  catch(e){if(e.status>=400&&e.status<500){sess=null;putSess()}return null}
+ }
+ return sess.access;
+}
+async function cloudLoad(){
+ const t=await token();if(!t)return null;
+ const r=await fetch(SB_URL+'/rest/v1/saves?select=data&user_id=eq.'+sess.uid,{headers:{apikey:SB_KEY,Authorization:'Bearer '+t}});
+ if(!r.ok)throw new Error('load failed');
+ const a=await r.json();return a[0]?a[0].data:null;
+}
+async function cloudSave(keep){
+ const t=(sess&&Date.now()<sess.exp)?sess.access:await token();
+ if(!t)return;
+ fetch(SB_URL+'/rest/v1/saves?on_conflict=user_id',{method:'POST',keepalive:!!keep,headers:{apikey:SB_KEY,Authorization:'Bearer '+t,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates'},body:JSON.stringify({user_id:sess.uid,username:sess.name,data:S,updated_at:new Date().toISOString()})}).catch(()=>{});
+}
+function adopt(c){S=Object.assign(DEF(),c);try{localStorage.setItem('pillars-olympus',JSON.stringify(S))}catch(e){}}
+async function doAuth(mode){
+ const m=document.getElementById('m'),n=document.getElementById('u').value.trim().toLowerCase(),p=document.getElementById('p').value;
+ if(!/^[a-z0-9_]{3,16}$/.test(n)){m.textContent='Names use 3 to 16 letters, numbers or underscores.';return}
+ if(p.length<6){m.textContent='Passwords need at least 6 characters.';return}
+ m.textContent='One moment…';
+ try{
+  const j=await auth(mode==='up'?'signup':'token?grant_type=password',{email:mail(n),password:p});
+  if(!j.access_token)throw new Error('Sign-ups are not ready yet. The game’s owner needs to turn off “Confirm email” in Supabase.');
+  setSess(j,n);
+  const c=await cloudLoad();
+  if(c)adopt(c);else cloudSave();
+  screen('menu');
+ }catch(e){
+  const t=e.message||'';
+  m.textContent=/already|registered/i.test(t)?'That name is taken. Pick another.':/invalid login/i.test(t)?'Wrong name or password.':t;
+ }
+}
+function logout(){sess=null;putSess();adopt({});screen('menu')}
+
+const cdMs=k=>P[k].cd*Math.max(.5,1-.03*S[k].l)*1000;
+const durMs=k=>(P[k].d0+.25*S[k].l)*1000;
+const desN=()=>1+Math.floor(S.des.l/5);
+const upCost=k=>Math.round(P[k].up*(1+S[k].l*.6));
+const fmt=ms=>{const s=Math.ceil(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+
+let state='menu',bird,pil,orb,parts,score,earned,act,wide,gs,clouds;
+clouds=[{x:40,y:80,s:1},{x:220,y:150,s:.8},{x:330,y:60,s:1.2},{x:120,y:240,s:.7}];
+function reset(){bird={y:270,v:0};pil=[];orb=null;parts=[];score=0;earned=0;act={inv:0,spd:0};wide=0;gs=0}
+reset();
+
+function screen(n){
+ if(!n){ov.style.display='none';return}
+ ov.style.display='flex';
+ if(n==='menu')ov.innerHTML=`<div class="panel"><h1>Pillars of Olympus</h1><p>Tap or press Space to flap through the marble columns. Best: ${S.best}</p><button class="btn" data-a="play">Play</button><button class="btn alt" data-a="shop">Power shop</button>${sess?`<p style="margin:12px 0 0">Signed in as <b>${sess.name}</b></p><button class="btn alt" data-a="out">Sign out</button>`:(SB_URL?`<p style="margin:12px 0 0">Save your progress with an account.</p><button class="btn alt" data-a="auth">Sign in or create account</button>`:'')}</div>`;
+ if(n==='auth')ov.innerHTML=`<div class="panel"><h2>Your account</h2><p>Pick a name and a password. No email needed.</p><input id="u" placeholder="Name (3 to 16 letters or numbers)" maxlength="16" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"><input id="p" type="password" placeholder="Password (6 or more characters)" autocomplete="current-password"><div id="m"></div><button class="btn" data-a="in">Sign in</button><button class="btn" data-a="up">Create account</button><button class="btn alt" data-a="menu">Back</button></div>`;
+ if(n==='over')ov.innerHTML=`<div class="panel"><h1>Fallen</h1><p>Score ${score} · Best ${S.best}<br>You earned ${earned} 🪙 (total ${S.coins})</p><button class="btn" data-a="play">Play again</button><button class="btn alt" data-a="shop">Power shop</button></div>`;
+ if(n==='shop'){
+  let h=`<div class="panel"><h2>Power shop · ${S.coins} 🪙</h2>`;
+  for(const k of ['spd','des','inv']){
+   const p=P[k],s=S[k];
+   const stat=k==='des'?`Destroys ${desN()} pillar${desN()>1?'s':''}, next extra at level ${(Math.floor(s.l/5)+1)*5}`:`Lasts ${(durMs(k)/1000).toFixed(2)}s`;
+   const cost=s.o?upCost(k):p.cost;
+   h+=`<div class="row"><span class="ic">${p.icon}</span><span class="tx"><b>${p.name}${s.o?' · level '+s.l:''}</b>${stat}. Cooldown ${fmt(cdMs(k))}.</span><button class="btn" data-a="buy" data-k="${k}" ${S.coins<cost?'disabled':''}>${s.o?'Upgrade':'Buy'} ${cost.toLocaleString()} 🪙</button></div>`;
+  }
+  h+=`<p style="margin-top:12px">Buy once, keep forever. Upgrades improve duration and shorten cooldown.</p><button class="btn" data-a="back">Back</button></div>`;
+  ov.innerHTML=h;
+ }
+}
+ov.addEventListener('pointerdown',e=>e.stopPropagation());
+ov.addEventListener('click',e=>{
+ const b=e.target.closest('[data-a]');if(!b)return;
+ const a=b.dataset.a;
+ if(a==='play'){reset();state='play';screen(null);bird.v=-420}
+ if(a==='shop')screen('shop');
+ if(a==='auth')screen('auth');
+ if(a==='menu')screen('menu');
+ if(a==='out')logout();
+ if(a==='in'||a==='up')doAuth(a);
+ if(a==='back')screen(state==='over'?'over':'menu');
+ if(a==='buy'){const k=b.dataset.k,s=S[k],cost=s.o?upCost(k):P[k].cost;
+  if(S.coins>=cost){S.coins-=cost;if(s.o)s.l++;else s.o=1;save();screen('shop')}}
+});
+
+function flap(){if(state==='play')bird.v=-420}
+cv.addEventListener('pointerdown',e=>{e.preventDefault();flap()});
+addEventListener('keydown',e=>{
+ if(e.target.tagName==='INPUT'){if(e.key==='Enter'&&e.target.id==='p')doAuth('in');return}
+ if(e.code==='Space'){e.preventDefault();flap()}
+ if(e.key==='1')use('inv');if(e.key==='2')use('spd');if(e.key==='3')use('des');
+});
+for(const k of ['inv','spd','des'])document.getElementById('b-'+k).addEventListener('pointerdown',e=>{e.preventDefault();use(k)});
+
+function use(k){
+ if(state!=='play'||!S[k].o||Date.now()<S[k].r)return;
+ if(k==='des'){
+  const t=pil.filter(p=>!p.dead&&p.x+PW/2>BX).sort((a,b)=>a.x-b.x).slice(0,desN());
+  if(!t.length)return;
+  orb={x:BX+16,y:bird.y,t};
+ }else act[k]=durMs(k);
+ S[k].r=Date.now()+cdMs(k);save();
+}
+function die(){
+ state='over';if(score>S.best)S.best=score;save();
+ setTimeout(()=>screen('over'),450);
+}
+function burst(x,y1,y2,col){
+ for(let i=0;i<14;i++)parts.push({x:x+(Math.random()-.5)*50,y:y1+Math.random()*(y2-y1),vx:(Math.random()-.5)*260,vy:-Math.random()*200,l:1,c:Math.random()<.5?col:'#e8dfc8'});
+}
+
+function update(dt){
+ const spdOn=act.spd>0;
+ const speed=150*(spdOn?1.9:1);
+ wide+=((spdOn?1:0)-wide)*Math.min(1,dt*4);
+ act.inv=Math.max(0,act.inv-dt*1000);act.spd=Math.max(0,act.spd-dt*1000);
+ gs=(gs+speed*dt)%48;
+ for(const c of clouds){c.x-=12*dt*(spdOn?3:1);if(c.x<-70)c.x=W+70}
+ if(state==='play'){
+  bird.v+=1500*dt;bird.y+=bird.v*dt;
+  if(bird.y<14){bird.y=14;bird.v=0}
+  if(bird.y>GY-14){if(act.inv>0){bird.y=GY-14;bird.v=-320}else{bird.y=GY-14;die()}}
+  const last=pil[pil.length-1];
+  if(!last||last.x<W-230)pil.push({x:W+PW,gy:160+Math.random()*220,dead:false,done:false});
+  const g=BASEGAP+60*wide;
+  for(const p of pil){
+   p.x-=speed*dt;
+   if(!p.dead&&act.inv<=0&&state==='play'&&Math.abs(BX-p.x)<PW/2+11&&(bird.y-11<p.gy-g/2||bird.y+11>p.gy+g/2))die();
+   if(!p.done&&p.x+PW/2<BX){p.done=true;score++;S.coins++;earned++}
+  }
+  pil=pil.filter(p=>p.x>-60);
+  if(orb){
+   orb.x+=720*dt;
+   while(orb.t.length&&orb.x>=orb.t[0].x){
+    const p=orb.t.shift(),gg=BASEGAP+60*wide;
+    p.dead=true;burst(p.x,0,p.gy-gg/2,'#a64dff');burst(p.x,p.gy+gg/2,GY,'#a64dff');
+   }
+   if(orb.x>W+40)orb=null;
+  }
+ }
+ for(const q of parts){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=900*dt;q.l-=dt*1.1}
+ parts=parts.filter(q=>q.l>0);
+}
+
+function slab(x,y,w,h){ctx.fillStyle='#f6f0e2';ctx.fillRect(x-w/2,y,w,h);ctx.strokeStyle='#b3a688';ctx.lineWidth=1.5;ctx.strokeRect(x-w/2,y,w,h)}
+function column(x,y1,y2,top){
+ const h=y2-y1;if(h<=0)return;
+ ctx.fillStyle='#ebe3cf';ctx.fillRect(x-26,y1,52,h);
+ ctx.fillStyle='#cdc1a6';for(let i=-18;i<=18;i+=12)ctx.fillRect(x+i-1,y1,3,h);
+ ctx.fillStyle='rgba(40,30,10,.1)';ctx.fillRect(x+14,y1,12,h);
+ if(top){slab(x,y2-10,78,10);slab(x,y2-18,62,8)}
+ else{slab(x,y1,78,10);slab(x,y1+10,62,8);slab(x,y2-12,72,12)}
+}
+function draw(){
+ const sky=ctx.createLinearGradient(0,0,0,GY);sky.addColorStop(0,'#2f7fc1');sky.addColorStop(1,'#bfe3f2');
+ ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#ffe9a8';ctx.beginPath();ctx.arc(310,110,34,0,7);ctx.fill();
+ ctx.fillStyle='rgba(255,255,255,.85)';
+ for(const c of clouds){for(const [dx,dy,r] of [[0,0,20],[22,-8,24],[46,0,18]]){ctx.beginPath();ctx.arc(c.x+dx*c.s,c.y+dy*c.s,r*c.s,0,7);ctx.fill()}}
+ // distant temple
+ ctx.fillStyle='rgba(245,238,220,.55)';
+ ctx.beginPath();ctx.moveTo(10,GY-120);ctx.lineTo(150,GY-120);ctx.lineTo(80,GY-160);ctx.closePath();ctx.fill();
+ for(let i=0;i<5;i++)ctx.fillRect(18+i*28,GY-118,10,118);
+ const g=BASEGAP+60*wide;
+ for(const p of pil){if(p.dead)continue;column(p.x,-4,p.gy-g/2,true);column(p.x,p.gy+g/2,GY,false)}
+ ctx.fillStyle='#c8b88c';ctx.fillRect(0,GY,W,H-GY);
+ ctx.strokeStyle='#a89868';ctx.lineWidth=2;
+ for(let x=-gs;x<W;x+=48){ctx.beginPath();ctx.moveTo(x,GY);ctx.lineTo(x-14,H);ctx.stroke()}
+ ctx.fillStyle='#e3d6ad';ctx.fillRect(0,GY,W,6);
+ if(act.spd>0){ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=2;for(let i=0;i<9;i++){const y=(i*67+gs*9)%GY,x=(i*131+gs*13)%W;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-50,y);ctx.stroke()}}
+ for(const q of parts){ctx.globalAlpha=Math.max(0,q.l);ctx.fillStyle=q.c;ctx.fillRect(q.x,q.y,6,6)}ctx.globalAlpha=1;
+ if(orb){
+  for(let i=1;i<6;i++){ctx.fillStyle=`rgba(166,77,255,${.4-i*.06})`;ctx.beginPath();ctx.arc(orb.x-i*14,orb.y,14-i*1.8,0,7);ctx.fill()}
+  const r=ctx.createRadialGradient(orb.x,orb.y,2,orb.x,orb.y,18);r.addColorStop(0,'#fff');r.addColorStop(.35,'#c58bff');r.addColorStop(1,'rgba(120,30,220,0)');
+  ctx.fillStyle=r;ctx.beginPath();ctx.arc(orb.x,orb.y,18,0,7);ctx.fill();
+ }
+ // bird
+ ctx.save();ctx.translate(BX,bird.y);ctx.rotate(Math.max(-.5,Math.min(1.1,bird.v/600)));
+ if(act.inv>0){ctx.shadowColor='#5ad2ff';ctx.shadowBlur=22}
+ ctx.fillStyle='#ffc61a';ctx.beginPath();ctx.arc(0,0,14,0,7);ctx.fill();
+ ctx.shadowBlur=0;
+ ctx.fillStyle='#e8a000';ctx.beginPath();ctx.ellipse(-4,3,8,5,-.4+Math.sin(performance.now()/60)*.3,0,7);ctx.fill();
+ ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(6,-5,5,0,7);ctx.fill();
+ ctx.fillStyle='#222';ctx.beginPath();ctx.arc(8,-5,2.2,0,7);ctx.fill();
+ ctx.fillStyle='#ff7a1a';ctx.beginPath();ctx.moveTo(12,-1);ctx.lineTo(23,3);ctx.lineTo(12,6);ctx.closePath();ctx.fill();
+ ctx.restore();
+ if(act.inv>0&&(act.inv>500||Math.floor(act.inv/70)%2===0)){ctx.strokeStyle='rgba(90,210,255,.9)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(BX,bird.y,24,0,7);ctx.stroke()}
+ // HUD
+ ctx.textAlign='center';ctx.font='bold 54px Palatino,Georgia,serif';ctx.lineWidth=6;ctx.strokeStyle='rgba(20,30,60,.6)';ctx.fillStyle='#fff';
+ if(state!=='menu'){ctx.strokeText(score,W/2,70);ctx.fillText(score,W/2,70)}
+ ctx.textAlign='left';ctx.font='bold 18px Palatino,Georgia,serif';ctx.lineWidth=4;
+ ctx.strokeText('🪙 '+S.coins,12,28);ctx.fillText('🪙 '+S.coins,12,28);
+}
+const btns={inv:document.getElementById('b-inv'),spd:document.getElementById('b-spd'),des:document.getElementById('b-des')};
+function hud(){
+ const now=Date.now();
+ for(const k in btns){
+  const b=btns[k],s=S[k],lb=b.querySelector('.lb');let cls='pw',t;
+  if(!s.o){cls+=' lock';t='Locked'}
+  else if(k!=='des'&&act[k]>0){cls+=' on';t=(act[k]/1000).toFixed(1)+'s'}
+  else if(now<s.r){cls+=' cool';t=fmt(s.r-now)}
+  else t='Ready';
+  if(b.className!==cls)b.className=cls;
+  if(lb.textContent!==t)lb.textContent=t;
+ }
+}
+let lt=performance.now();
+function loop(t){
+ const dt=Math.min(.033,(t-lt)/1000);lt=t;
+ update(dt);draw();hud();requestAnimationFrame(loop);
+}
+addEventListener('pagehide',()=>{if(sess)cloudSave(true)});
+if(sess&&SB_URL)cloudLoad().then(c=>{if(c&&state==='menu'){adopt(c);screen('menu')}}).catch(()=>{});
+screen('menu');requestAnimationFrame(loop);
+</script>
+</body>
+</html>
