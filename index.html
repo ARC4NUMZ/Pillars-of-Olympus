@@ -54,7 +54,7 @@ let S={coins:0,best:0,inv:{o:0,l:0,r:0},spd:{o:0,l:0,r:0},des:{o:0,l:0,r:0}};
 try{const j=JSON.parse(localStorage.getItem('pillars-olympus')||'null');if(j)S=Object.assign(S,j)}catch(e){}
 function save(){try{localStorage.setItem('pillars-olympus',JSON.stringify(S))}catch(e){}if(sess){clearTimeout(qt);qt=setTimeout(cloudSave,1500)}}
 // ---- Accounts (Supabase). Fill these two in; leave empty to play without accounts. ----
-let SB_URL='',SB_KEY='';
+let SB_URL='https://oakvofiqfupyiadpianv.supabase.co',SB_KEY='sb_publishable_0vof_tc3PBjAJ9H5Eqt7CA_llWpTQq0';
 SB_URL=SB_URL.trim().replace(/\/+$/,'').replace(/\/(rest|auth)\/v1$/,'');if(SB_URL&&!/^https?:\/\//.test(SB_URL))SB_URL='https://'+SB_URL;SB_KEY=SB_KEY.trim();
 const DEF=()=>({coins:0,best:0,inv:{o:0,l:0,r:0},spd:{o:0,l:0,r:0},des:{o:0,l:0,r:0}});
 const mail=n=>n+'@pillars-olympus.app';
