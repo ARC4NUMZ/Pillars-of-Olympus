@@ -47,9 +47,9 @@ const W=400,H=600,GY=540,BX=110,PW=64,BASEGAP=140;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');cv.width=W;cv.height=H;
 const ov=document.getElementById('ov');
 const P={
- inv:{name:'Invincibility',icon:'🛡️',cost:10000,up:25,d0:1.5,cd:600},
- spd:{name:'Light Speed',icon:'⚡',cost:250,up:25,d0:2,cd:300},
- des:{name:'Destruction',icon:'💥',cost:1000,up:25,cd:600}
+ inv:{name:'Invincibility',icon:'🛡️',cost:2500,up:25,d0:1.5,cd:600},
+ spd:{name:'Light Speed',icon:'⚡',cost:150,up:25,d0:2,cd:300},
+ des:{name:'Destruction',icon:'💥',cost:500,up:25,cd:600}
 };
 let S={coins:0,best:0,inv:{o:0,l:0,r:0},spd:{o:0,l:0,r:0},des:{o:0,l:0,r:0}};
 try{const j=JSON.parse(localStorage.getItem('pillars-olympus')||'null');if(j)S=Object.assign(S,j)}catch(e){}
@@ -199,7 +199,7 @@ function burst(x,y1,y2,col){
 
 function update(dt){
  const spdOn=act.spd>0;
- const speed=150*(spdOn?1.9:1);
+ const speed=Math.min(150+score*4,300)*(spdOn?1.9:1);
  wide+=((spdOn?1:0)-wide)*Math.min(1,dt*4);
  act.inv=Math.max(0,act.inv-dt*1000);act.spd=Math.max(0,act.spd-dt*1000);
  gs=(gs+speed*dt)%48;
