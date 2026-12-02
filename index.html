@@ -64,8 +64,9 @@ try{sess=JSON.parse(localStorage.getItem('pillars-session')||'null')}catch(e){}
 let syncOK=!sess;
 function putSess(){try{if(sess)localStorage.setItem('pillars-session',JSON.stringify(sess));else localStorage.removeItem('pillars-session')}catch(e){}}
 function setSess(j,name){sess={access:j.access_token,refresh:j.refresh_token,exp:Date.now()+(j.expires_in-60)*1000,uid:j.user.id,name:name||(sess&&sess.name)};putSess()}
+function tfetch(u,o,ms){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms||20000);return fetch(u,Object.assign({signal:c.signal},o)).finally(()=>clearTimeout(t))}
 async function auth(path,body){
- let r;try{r=await fetch(SB_URL+'/auth/v1/'+path,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)})}catch(x){const n=new Error('network');n.net=1;throw n}
+ let r;try{r=await tfetch(SB_URL+'/auth/v1/'+path,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)})}catch(x){const n=new Error('network');n.net=1;n.to=!!(x&&x.name==='AbortError');throw n}
  const j=await r.json().catch(()=>({}));
  if(!r.ok){const e=new Error(j.msg||j.error_description||j.message||'Something went wrong');e.status=r.status;throw e}
  return j;
@@ -80,7 +81,7 @@ async function token(){
 }
 async function cloudLoad(){
  const t=await token();if(!t)return null;
- const r=await fetch(SB_URL+'/rest/v1/saves?select=data&user_id=eq.'+sess.uid,{headers:{apikey:SB_KEY,Authorization:'Bearer '+t}});
+ const r=await tfetch(SB_URL+'/rest/v1/saves?select=data&user_id=eq.'+sess.uid,{headers:{apikey:SB_KEY,Authorization:'Bearer '+t}});
  if(!r.ok){let j={};try{j=await r.json()}catch(x){}throw new Error('Save database error '+r.status+': '+(j.message||j.hint||'unknown'))}
  const a=await r.json();return a[0]?a[0].data:null;
 }
@@ -96,18 +97,18 @@ async function doAuth(mode){
  const m=document.getElementById('m'),n=document.getElementById('u').value.trim().toLowerCase(),p=document.getElementById('p').value;
  if(!/^[a-z0-9_]{3,16}$/.test(n)){m.textContent='Names use 3 to 16 letters, numbers or underscores.';return}
  if(p.length<6){m.textContent='Passwords need at least 6 characters.';return}
- m.textContent='One moment…';
+ m.textContent=mode==='up'?'Creating your account…':'Signing in…';
  try{
   const j=await auth(mode==='up'?'signup':'token?grant_type=password',{email:mail(n),password:p});
   if(!j.access_token)throw new Error('Sign-ups are not ready yet. The game’s owner needs to turn off “Confirm email” in Supabase.');
-  setSess(j,n);
+  setSess(j,n);m.textContent='Loading your progress…';
   let c=null;
   try{c=await cloudLoad();syncOK=true}
-  catch(x){syncOK=false;m.textContent='Signed in, but the save database said: '+(x.message||'error')+'. Progress will not sync until this is fixed.';setTimeout(()=>screen('menu'),4000);return}
+  catch(x){syncOK=false;m.textContent='Signed in, but the save database said: '+(x.name==='AbortError'?'took too long to answer':(x.message||'error'))+'. Progress will not sync until this is fixed.';setTimeout(()=>screen('menu'),4000);return}
   if(c)adopt(c);else cloudSave();
   screen('menu');
  }catch(e){
-  const t=e.message||'';if(e.net){const h=SB_URL.replace(/^https?:\/\//,'');m.textContent=/^db\./.test(h)?'That is the database address. Use the Project URL instead (it looks like https://xxxx.supabase.co).':'Can’t reach '+h+'. Check the Project URL and key in index.html.';return}
+  const t=e.message||'';if(e.net&&e.to){m.textContent='The server took too long to answer. Check your connection and try again. If you were creating an account, try Sign in with the same name.';return}if(e.net){const h=SB_URL.replace(/^https?:\/\//,'');m.textContent=/^db\./.test(h)?'That is the database address. Use the Project URL instead (it looks like https://xxxx.supabase.co).':'Can’t reach '+h+'. Check the Project URL and key in index.html.';return}
   m.textContent=/already|registered/i.test(t)?'That name is taken. Pick another.':/invalid login/i.test(t)?'Wrong name or password.':t;
  }
 }
@@ -139,7 +140,7 @@ function screen(n){
  if(!n){ov.style.display='none';return}
  ov.style.display='flex';
  if(n==='menu')ov.innerHTML=`<div class="panel"><h1>Pillars of Olympus</h1><p>Tap or press Space to flap through the marble columns. Best: ${S.best}</p><button class="btn" data-a="play">Play</button><button class="btn alt" data-a="shop">Power shop</button>${SB_URL?'<button class="btn alt" data-a="board">Leaderboard</button>':''}${sess?`<p style="margin:12px 0 0">Signed in as <b>${sess.name}</b></p><button class="btn alt" data-a="out">Sign out</button>`:(SB_URL?`<p style="margin:12px 0 0">Save your progress with an account.</p><button class="btn alt" data-a="auth">Sign in or create account</button>`:'')}</div>`;
- if(n==='auth')ov.innerHTML=`<div class="panel"><h2>Your account</h2><p>Pick a name and a password. No email needed.</p><input id="u" placeholder="Name (3 to 16 letters or numbers)" maxlength="16" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"><input id="p" type="password" placeholder="Password (6 or more characters)" autocomplete="current-password"><div id="m"></div><button class="btn" data-a="in">Sign in</button><button class="btn" data-a="up">Create account</button><button class="btn alt" data-a="menu">Back</button><p style="font-size:11px;margin:8px 0 0">v5</p></div>`;
+ if(n==='auth')ov.innerHTML=`<div class="panel"><h2>Your account</h2><p>Pick a name and a password. No email needed.</p><input id="u" placeholder="Name (3 to 16 letters or numbers)" maxlength="16" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"><input id="p" type="password" placeholder="Password (6 or more characters)" autocomplete="current-password"><div id="m"></div><button class="btn" data-a="in">Sign in</button><button class="btn" data-a="up">Create account</button><button class="btn alt" data-a="menu">Back</button><p style="font-size:11px;margin:8px 0 0">v6</p></div>`;
  if(n==='over')ov.innerHTML=`<div class="panel"><h1>Fallen</h1><p>Score ${score} · Best ${S.best}<br>You earned ${earned} 🪙 (total ${S.coins})</p><button class="btn" data-a="play">Play again</button><button class="btn alt" data-a="shop">Power shop</button>${SB_URL?'<button class="btn alt" data-a="board">Leaderboard</button>':''}</div>`;
  if(n==='board'){ov.innerHTML=`<div class="panel"><h2>Top players</h2><div id="lb"><p>Loading…</p></div><button class="btn" data-a="menu">Back</button></div>`;loadBoard()}
  if(n==='shop'){
