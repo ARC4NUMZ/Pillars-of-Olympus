@@ -51,13 +51,13 @@ const P={
  spd:{name:'Light Speed',icon:'⚡',cost:150,up:25,d0:2,cd:300},
  des:{name:'Destruction',icon:'💥',cost:500,up:25,cd:600}
 };
-let S={coins:0,best:0,inv:{o:0,l:0,r:0},spd:{o:0,l:0,r:0},des:{o:0,l:0,r:0}};
+let S={coins:0,best:0,inv:{o:0,l:0,r:0},spd:{o:0,l:0,r:0},des:{o:0,l:0,r:0},dbl:{l:0}};
 try{const j=JSON.parse(localStorage.getItem('pillars-olympus')||'null');if(j)S=Object.assign(S,j)}catch(e){}
 function save(){try{localStorage.setItem('pillars-olympus',JSON.stringify(S))}catch(e){}if(sess){clearTimeout(qt);qt=setTimeout(cloudSave,1500)}}
 // ---- Accounts (Supabase). Fill these two in; leave empty to play without accounts. ----
 let SB_URL=(window.SB_CONFIG&&window.SB_CONFIG.url)||'',SB_KEY=(window.SB_CONFIG&&window.SB_CONFIG.key)||'';
 SB_URL=SB_URL.trim().replace(/\/+$/,'').replace(/\/(rest|auth)\/v1$/,'');if(SB_URL&&!/^https?:\/\//.test(SB_URL))SB_URL='https://'+SB_URL;SB_KEY=SB_KEY.trim();
-const DEF=()=>({coins:0,best:0,inv:{o:0,l:0,r:0},spd:{o:0,l:0,r:0},des:{o:0,l:0,r:0}});
+const DEF=()=>({coins:0,best:0,inv:{o:0,l:0,r:0},spd:{o:0,l:0,r:0},des:{o:0,l:0,r:0},dbl:{l:0}});
 const mail=n=>n+'@pillars-olympus.app';
 let sess=null,qt=0;
 try{sess=JSON.parse(localStorage.getItem('pillars-session')||'null')}catch(e){}
@@ -128,19 +128,21 @@ function logout(){sess=null;putSess();adopt({});screen('menu')}
 const cdMs=k=>P[k].cd*Math.max(.5,1-.03*S[k].l)*1000;
 const durMs=k=>(P[k].d0+.25*S[k].l)*1000;
 const desN=()=>1+Math.floor(S.des.l/5);
+const dblMs=()=>(10+2*S.dbl.l)*1000;
+const dblCost=()=>Math.round(80*(1+S.dbl.l*.6));
 const upCost=k=>Math.round(P[k].up*(1+S[k].l*.6));
 const fmt=ms=>{const s=Math.ceil(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 
-let state='menu',bird,pil,orb,parts,score,earned,act,wide,gs,clouds;
+let state='menu',bird,pil,orb,parts,score,earned,act,wide,gs,clouds,pick,passed;
 clouds=[{x:40,y:80,s:1},{x:220,y:150,s:.8},{x:330,y:60,s:1.2},{x:120,y:240,s:.7}];
-function reset(){bird={y:270,v:0};pil=[];orb=null;parts=[];score=0;earned=0;act={inv:0,spd:0};wide=0;gs=0}
+function reset(){bird={y:270,v:0};pil=[];orb=null;parts=[];pick=[];passed=0;score=0;earned=0;act={inv:0,spd:0,dbl:0};wide=0;gs=0}
 reset();
 
 function screen(n){
  if(!n){ov.style.display='none';return}
  ov.style.display='flex';
  if(n==='menu')ov.innerHTML=`<div class="panel"><h1>Pillars of Olympus</h1><p>Tap or press Space to flap through the marble columns. Best: ${S.best}</p><button class="btn" data-a="play">Play</button><button class="btn alt" data-a="shop">Power shop</button>${SB_URL?'<button class="btn alt" data-a="board">Leaderboard</button>':''}${sess?`<p style="margin:12px 0 0">Signed in as <b>${sess.name}</b></p><button class="btn alt" data-a="out">Sign out</button>`:(SB_URL?`<p style="margin:12px 0 0">Save your progress with an account.</p><button class="btn alt" data-a="auth">Sign in or create account</button>`:'')}</div>`;
- if(n==='auth')ov.innerHTML=`<div class="panel"><h2>Your account</h2><p>Pick a name and a password. No email needed.</p><input id="u" placeholder="Name (3 to 16 letters or numbers)" maxlength="16" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"><input id="p" type="password" placeholder="Password (6 or more characters)" autocomplete="current-password"><div id="m"></div><button class="btn" data-a="in">Sign in</button><button class="btn" data-a="up">Create account</button><button class="btn alt" data-a="menu">Back</button><p style="font-size:11px;margin:8px 0 0">v6</p></div>`;
+ if(n==='auth')ov.innerHTML=`<div class="panel"><h2>Your account</h2><p>Pick a name and a password. No email needed.</p><input id="u" placeholder="Name (3 to 16 letters or numbers)" maxlength="16" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"><input id="p" type="password" placeholder="Password (6 or more characters)" autocomplete="current-password"><div id="m"></div><button class="btn" data-a="in">Sign in</button><button class="btn" data-a="up">Create account</button><button class="btn alt" data-a="menu">Back</button><p style="font-size:11px;margin:8px 0 0">v7</p></div>`;
  if(n==='over')ov.innerHTML=`<div class="panel"><h1>Fallen</h1><p>Score ${score} · Best ${S.best}<br>You earned ${earned} 🪙 (total ${S.coins})</p><button class="btn" data-a="play">Play again</button><button class="btn alt" data-a="shop">Power shop</button>${SB_URL?'<button class="btn alt" data-a="board">Leaderboard</button>':''}</div>`;
  if(n==='board'){ov.innerHTML=`<div class="panel"><h2>Top players</h2><div id="lb"><p>Loading…</p></div><button class="btn" data-a="menu">Back</button></div>`;loadBoard()}
  if(n==='shop'){
@@ -151,6 +153,7 @@ function screen(n){
    const cost=s.o?upCost(k):p.cost;
    h+=`<div class="row"><span class="ic">${p.icon}</span><span class="tx"><b>${p.name}${s.o?' · level '+s.l:''}</b>${stat}. Cooldown ${fmt(cdMs(k))}.</span><button class="btn" data-a="buy" data-k="${k}" ${S.coins<cost?'disabled':''}>${s.o?'Upgrade':'Buy'} ${cost.toLocaleString()} 🪙</button></div>`;
   }
+  h+=`<div class="row"><span class="ic">✨</span><span class="tx"><b>2x Score Orb · level ${S.dbl.l}</b>Golden orbs float between pillars at random. Grab one for ${dblMs()/1000} seconds of double score and coins.</span><button class="btn" data-a="dblup" ${S.coins<dblCost()?'disabled':''}>Upgrade ${dblCost().toLocaleString()} 🪙</button></div>`;
   h+=`<p style="margin-top:12px">Buy once, keep forever. Upgrades improve duration and shorten cooldown.</p><button class="btn" data-a="back">Back</button></div>`;
   ov.innerHTML=h;
  }
@@ -163,6 +166,7 @@ ov.addEventListener('click',e=>{
  if(a==='shop')screen('shop');
  if(a==='auth')screen('auth');
  if(a==='board')screen('board');
+ if(a==='dblup'){const c=dblCost();if(S.coins>=c){S.coins-=c;S.dbl.l++;save();screen('shop')}}
  if(a==='menu')screen('menu');
  if(a==='out')logout();
  if(a==='in'||a==='up')doAuth(a);
@@ -199,9 +203,9 @@ function burst(x,y1,y2,col){
 
 function update(dt){
  const spdOn=act.spd>0;
- const speed=Math.min(150+score*4,300)*(spdOn?1.9:1);
+ const speed=Math.min(150+passed*4,300)*(spdOn?1.9:1);
  wide+=((spdOn?1:0)-wide)*Math.min(1,dt*4);
- act.inv=Math.max(0,act.inv-dt*1000);act.spd=Math.max(0,act.spd-dt*1000);
+ act.inv=Math.max(0,act.inv-dt*1000);act.spd=Math.max(0,act.spd-dt*1000);act.dbl=Math.max(0,act.dbl-dt*1000);
  gs=(gs+speed*dt)%48;
  for(const c of clouds){c.x-=12*dt*(spdOn?3:1);if(c.x<-70)c.x=W+70}
  if(state==='play'){
@@ -209,14 +213,24 @@ function update(dt){
   if(bird.y<14){bird.y=14;bird.v=0}
   if(bird.y>GY-14){if(act.inv>0){bird.y=GY-14;bird.v=-320}else{bird.y=GY-14;die()}}
   const last=pil[pil.length-1];
-  if(!last||last.x<W-230)pil.push({x:W+PW,gy:160+Math.random()*220,dead:false,done:false});
+  if(!last||last.x<W-230){
+   const ny=160+Math.random()*220;
+   if(last&&Math.random()<.22){
+    const mx=(last.x+W+PW)/2+(Math.random()-.5)*60;
+    const lo=Math.max(90,Math.min(last.gy,ny)-100),hi=Math.min(GY-90,Math.max(last.gy,ny)+100);
+    pick.push({x:mx,y:lo+Math.random()*(hi-lo),ph:Math.random()*6});
+   }
+   pil.push({x:W+PW,gy:ny,dead:false,done:false});
+  }
   const g=BASEGAP+60*wide;
   for(const p of pil){
    p.x-=speed*dt;
    if(!p.dead&&act.inv<=0&&state==='play'&&Math.abs(BX-p.x)<PW/2+11&&(bird.y-11<p.gy-g/2||bird.y+11>p.gy+g/2))die();
-   if(!p.done&&p.x+PW/2<BX){p.done=true;score++;S.coins++;earned++}
+   if(!p.done&&p.x+PW/2<BX){const pt=act.dbl>0?2:1;p.done=true;score+=pt;S.coins+=pt;earned+=pt;passed++}
   }
   pil=pil.filter(p=>p.x>-60);
+  for(const o of pick){o.x-=speed*dt;if(!o.got&&Math.hypot(o.x-BX,o.y-bird.y)<26){o.got=true;act.dbl=dblMs();burst(o.x,o.y-10,o.y+10,'#ffd34d')}}
+  pick=pick.filter(o=>!o.got&&o.x>-30);
   if(orb){
    orb.x+=720*dt;
    while(orb.t.length&&orb.x>=orb.t[0].x){
@@ -262,6 +276,13 @@ function draw(){
   const r=ctx.createRadialGradient(orb.x,orb.y,2,orb.x,orb.y,18);r.addColorStop(0,'#fff');r.addColorStop(.35,'#c58bff');r.addColorStop(1,'rgba(120,30,220,0)');
   ctx.fillStyle=r;ctx.beginPath();ctx.arc(orb.x,orb.y,18,0,7);ctx.fill();
  }
+ for(const o of pick){
+  const y=o.y+Math.sin(performance.now()/300+o.ph)*5;
+  const gl=ctx.createRadialGradient(o.x,y,2,o.x,y,26);gl.addColorStop(0,'rgba(255,240,150,.95)');gl.addColorStop(.5,'rgba(255,200,60,.5)');gl.addColorStop(1,'rgba(255,200,60,0)');
+  ctx.fillStyle=gl;ctx.beginPath();ctx.arc(o.x,y,26,0,7);ctx.fill();
+  ctx.fillStyle='#ffc21a';ctx.strokeStyle='#fff6c8';ctx.lineWidth=2;ctx.beginPath();ctx.arc(o.x,y,13,0,7);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#5c3a00';ctx.font='bold 13px Palatino,Georgia,serif';ctx.textAlign='center';ctx.fillText('2x',o.x,y+5);
+ }
  // bird
  ctx.save();ctx.translate(BX,bird.y);ctx.rotate(Math.max(-.5,Math.min(1.1,bird.v/600)));
  if(act.inv>0){ctx.shadowColor='#5ad2ff';ctx.shadowBlur=22}
@@ -276,6 +297,7 @@ function draw(){
  // HUD
  ctx.textAlign='center';ctx.font='bold 54px Palatino,Georgia,serif';ctx.lineWidth=6;ctx.strokeStyle='rgba(20,30,60,.6)';ctx.fillStyle='#fff';
  if(state!=='menu'){ctx.strokeText(score,W/2,70);ctx.fillText(score,W/2,70)}
+ if(act.dbl>0&&state==='play'){ctx.font='bold 20px Palatino,Georgia,serif';ctx.fillStyle='#ffd34d';ctx.lineWidth=5;const t='2x  '+(act.dbl/1000).toFixed(1)+'s';ctx.strokeText(t,W/2,98);ctx.fillText(t,W/2,98);ctx.fillStyle='#fff'}
  ctx.textAlign='left';ctx.font='bold 18px Palatino,Georgia,serif';ctx.lineWidth=4;
  ctx.strokeText('🪙 '+S.coins,12,28);ctx.fillText('🪙 '+S.coins,12,28);
 }
