@@ -49,9 +49,9 @@ const W=400,H=600,GY=540,BX=110,PW=64,BASEGAP=140;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');cv.width=W;cv.height=H;
 const ov=document.getElementById('ov');
 const P={
- inv:{name:'Invincibility',icon:'🛡️',cost:2500,up:25,d0:1.5,cd:600},
- spd:{name:'Light Speed',icon:'⚡',cost:150,up:25,d0:2,cd:300},
- des:{name:'Destruction',icon:'💥',cost:500,up:25,cd:600}
+ inv:{name:'Invincibility',icon:'🛡️',cost:3000,up:25,d0:10,cd:600},
+ spd:{name:'Light Speed',icon:'⚡',cost:450,up:25,d0:10,cd:300},
+ des:{name:'Destruction',icon:'💥',cost:980,up:25,cd:600}
 };
 let S={coins:0,best:0,inv:{o:0,l:0,r:0},spd:{o:0,l:0,r:0},des:{o:0,l:0,r:0},dbl:{l:0}};
 try{const j=JSON.parse(localStorage.getItem('pillars-olympus')||'null');if(j)S=Object.assign(S,j)}catch(e){}
@@ -144,7 +144,7 @@ function screen(n){
  if(!n){ov.style.display='none';return}
  ov.style.display='flex';
  if(n==='menu')ov.innerHTML=`<div class="panel"><h1>Pillars of Olympus</h1><p>Tap or press Space to flap through the marble columns. Best: ${S.best}</p><button class="btn" data-a="play">Play</button><button class="btn alt" data-a="shop">Power shop</button>${SB_URL?'<button class="btn alt" data-a="board">Leaderboard</button>':''}${sess?`<p style="margin:12px 0 0">Signed in as <b>${sess.name}</b></p><button class="btn alt" data-a="out">Sign out</button>`:(SB_URL?`<p style="margin:12px 0 0">Save your progress with an account.</p><button class="btn alt" data-a="auth">Sign in or create account</button>`:'')}</div>`;
- if(n==='auth')ov.innerHTML=`<div class="panel"><h2>Your account</h2><p>Pick a name and a password. No email needed.</p><input id="u" placeholder="Name (3 to 16 letters or numbers)" maxlength="16" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"><input id="p" type="password" placeholder="Password (6 or more characters)" autocomplete="current-password"><div id="m"></div><button class="btn" data-a="in">Sign in</button><button class="btn" data-a="up">Create account</button><button class="btn alt" data-a="menu">Back</button><p style="font-size:11px;margin:8px 0 0">v8</p></div>`;
+ if(n==='auth')ov.innerHTML=`<div class="panel"><h2>Your account</h2><p>Pick a name and a password. No email needed.</p><input id="u" placeholder="Name (3 to 16 letters or numbers)" maxlength="16" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"><input id="p" type="password" placeholder="Password (6 or more characters)" autocomplete="current-password"><div id="m"></div><button class="btn" data-a="in">Sign in</button><button class="btn" data-a="up">Create account</button><button class="btn alt" data-a="menu">Back</button><p style="font-size:11px;margin:8px 0 0">v9</p></div>`;
  if(n==='over')ov.innerHTML=`<div class="panel"><h1>Fallen</h1><p>Score ${score} · Best ${S.best}<br>You earned ${earned} 🪙 (total ${S.coins})</p><button class="btn" data-a="play">Play again</button><button class="btn alt" data-a="shop">Power shop</button>${SB_URL?'<button class="btn alt" data-a="board">Leaderboard</button>':''}</div>`;
  if(n==='board'){ov.innerHTML=`<div class="panel"><h2>Top players</h2><div id="lb"><p>Loading…</p></div><button class="btn" data-a="menu">Back</button></div>`;loadBoard()}
  if(n==='shop'){
